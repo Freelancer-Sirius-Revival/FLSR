@@ -1,6 +1,6 @@
 #include "ObjMakeNewFormation.h"
 #include "ObjCndTrue.h"
-#include "../Formations.h"
+#include "../../ContentAPI.h"
 #include "../ShipSpawning.h"
 
 namespace Missions
@@ -16,10 +16,13 @@ namespace Missions
 		if (pub::SpaceObj::ExistsAndAlive(state.objId) != 0)
 			return;
 
+		const auto& formation = Content::FindFormation(formationId);
+		if (formation == nullptr)
+			return;
+
 		Objective::Execute(state);
 
 		const auto& mission = missions.at(parent.missionId);
-		const auto& formation = Formations::GetFormation(formationId);
 
 		std::vector<uint> memberNames({ mission.FindObjNameByObjId(state.objId) });
 		for (const auto& memberName : objNames)
@@ -40,7 +43,13 @@ namespace Missions
 			}
 		}
 
-		for (int index = 0, length = min(formation.size(), memberNames.size()); index < length; index++)
+		std::vector<Vector> formationSlotPositions;
+		for (const auto& slot : formation->slots)
+		{
+			if (!slot.playerSlot)
+				formationSlotPositions.push_back(slot.position);
+		}
+		for (int index = 0, length = min(formationSlotPositions.size(), memberNames.size()); index < length; index++)
 		{
 			const uint memberId = mission.objectIdsByName.at(memberNames[index]);
 			pub::AI::DirectiveCancelOp cancelOp;
@@ -54,7 +63,7 @@ namespace Missions
 			personality.directiveCallback = 0;
 			pub::AI::SubmitState(memberId, &personality);
 
-			pub::AI::update_formation_state(memberId, state.objId, formation[index]);
+			pub::AI::update_formation_state(memberId, state.objId, formationSlotPositions[index]);
 			ShipSpawning::AssignToWing(memberId, state.objId);
 		}
 

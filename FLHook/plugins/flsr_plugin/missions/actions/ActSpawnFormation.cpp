@@ -1,7 +1,7 @@
 #include "ActSpawnFormation.h"
 #include "MissionShipSpawning.h"
 #include "../ShipSpawning.h"
-#include "../Formations.h"
+#include "../../ContentAPI.h"
 #include "../MatrixMath.h"
 
 namespace Missions
@@ -13,7 +13,10 @@ namespace Missions
 			return;
 
 		const auto& msnFormation = formationEntry->second;
-		const auto& formation = Formations::GetFormation(msnFormation.formationId);
+		const auto& formation = Content::FindFormation(msnFormation.formationId);
+		if (formation == nullptr)
+			return;
+
 		const Vector& actualPosition = position.x != std::numeric_limits<float>::infinity() ? position : msnFormation.position;
 		const Vector& actualRotation = rotation.x != std::numeric_limits<float>::infinity() ? rotation : msnFormation.rotation;
 		const auto& translationMatrix = SetupTransform(actualPosition, { 0, 0, 0 });
@@ -25,11 +28,17 @@ namespace Missions
 				msnShipIdsToSpawn.push_back(msnShipId);
 		}
 
+		std::vector<Vector> formationSlotPositions;
+		for (const auto& slot : formation->slots)
+		{
+			if (!slot.playerSlot)
+				formationSlotPositions.push_back(slot.position);
+		}
 		std::vector<uint> spawnedShipIds;
-		for (int index = 0, length = min(formation.size(), msnShipIdsToSpawn.size()); index < length; index++)
+		for (int index = 0, length = min(formationSlotPositions.size(), msnShipIdsToSpawn.size()); index < length; index++)
 		{
 			// Move the ships to the right spots locally and rotate the entirety of this to what we want in the end.
-			auto formationMatrix = SetupTransform(formation[index], actualRotation);
+			auto formationMatrix = SetupTransform(formationSlotPositions[index], actualRotation);
 			// Move the locally transformed formation to the point in space where we want it in the end.
 			formationMatrix = MultiplyMatrix(formationMatrix, translationMatrix);
 			// Freelancer's ship rotation axis are inverted so we have to use a specific rotation matrix for those.
@@ -63,7 +72,7 @@ namespace Missions
 			personality.directiveCallback = 0;
 			pub::AI::SubmitState(spawnedShipIds[index], &personality);
 
-			pub::AI::update_formation_state(spawnedShipIds[index], spawnedShipIds[0], formation[index]);
+			pub::AI::update_formation_state(spawnedShipIds[index], spawnedShipIds[0], formationSlotPositions[index]);
 			ShipSpawning::AssignToWing(spawnedShipIds[index], spawnedShipIds[0]);
 		}
 

@@ -16,4 +16,22 @@ namespace Content
 
 	typedef bool(__cdecl* _GetPilotPersonalityWithJob)(const uint& pilotId, const ID_String& jobId, pub::AI::Personality& outPersonality);
 	extern _GetPilotPersonalityWithJob GetPilotPersonalityWithJob;
+
+    struct FormationSlot
+    {
+        Vector position;
+        Matrix orientation;
+        bool playerSlot;
+    };
+
+    struct Formation
+    {
+        ID_String nickname;
+        Vector position;
+        Matrix orientation;
+        st6::vector<FormationSlot> slots;
+    };
+
+	typedef Formation*(__cdecl* _FindFormation)(const uint& formationId);
+	extern _FindFormation FindFormation;
 }

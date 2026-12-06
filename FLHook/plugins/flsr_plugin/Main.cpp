@@ -26,7 +26,6 @@
 #include "bugfixes/MissionAbortFix.h"
 #include "bugfixes/ShieldSync.h"
 #include "Missions/ShipSpawning.h"
-#include "Missions/Formations.h"
 #include "Missions/NpcAppearances.h"
 #include "Missions/NpcShipArchetypes.h"
 #include "Missions/BestPath.h"
@@ -68,7 +67,6 @@ PLUGIN_RETURNCODE returncode;
 
 void LoadSettings() {
     NpcAppearances::ReadFiles();
-    Formations::ReadFiles();
     NpcShipArchetypes::ReadFiles();
     BestPath::ReadFiles();
     EquipWhiteList::ReadFiles();

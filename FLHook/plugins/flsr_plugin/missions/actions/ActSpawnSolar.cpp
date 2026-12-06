@@ -1,7 +1,7 @@
 #include "ActSpawnSolar.h"
 #include "../MsnSolar.h"
 #include "../SolarDocking.h"
-#include "../../../../Pilots.h"
+#include "../../../../ContentAPI.h"
 #include "../../../../Cloak.h"
 
 namespace Missions
@@ -132,7 +132,7 @@ namespace Missions
 		}
 
 		pub::AI::SetPersonalityParams personality;
-		personality.personality = Pilots::GetPilot(solar.pilotId);
+		Content::GetPilotPersonality(solar.pilotId, personality.personality);
 		personality.state_graph = pub::StateGraph::get_state_graph("NOTHING", pub::StateGraph::TYPE_LEADER);
 		personality.state_id = true;
 		pub::AI::SubmitState(objId, &personality);

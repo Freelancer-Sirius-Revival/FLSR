@@ -117,7 +117,6 @@ struct IMPORT ID_String
 
 public:
 	uint id;
-	unsigned char data[128];
 };
 
 struct IMPORT ActionDB

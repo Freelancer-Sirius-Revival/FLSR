@@ -18,7 +18,6 @@
 #include "Mark.h"
 #include "NameLimiter.h"
 #include "NpcCloaking.h"
-#include "Pilots.h"
 #include "PlayerLootSpawning.h"
 #include "SpawnProtection.h"
 #include "Storage.h"
@@ -69,7 +68,6 @@
 PLUGIN_RETURNCODE returncode;
 
 void LoadSettings() {
-    Pilots::ReadFiles();
     NpcAppearances::ReadFiles();
     Formations::ReadFiles();
     NpcShipArchetypes::ReadFiles();

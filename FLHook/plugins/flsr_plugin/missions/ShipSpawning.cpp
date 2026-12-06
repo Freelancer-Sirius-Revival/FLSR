@@ -1,7 +1,6 @@
 #include "ShipSpawning.h"
 #include "NpcAppearances.h"
 #include "../../ContentAPI.h"
-#include "../Pilots.h"
 #include "../Plugin.h"
 
 namespace ShipSpawning
@@ -463,7 +462,9 @@ namespace ShipSpawning
 	static void SetPersonality(const uint shipId, const std::string& stateGraph, const uint pilotId, const uint overrideJobId)
 	{
 		pub::AI::SetPersonalityParams personality;
-		personality.personality = overrideJobId ? Pilots::GetPilotWithJob(pilotId, overrideJobId) : Pilots::GetPilot(pilotId);
+		Content::GetPilotPersonality(pilotId, personality.personality);
+		if (overrideJobId)
+			Content::ApplyPilotJob(ID_String(overrideJobId), personality.personality);
 		personality.state_graph = pub::StateGraph::get_state_graph(stateGraph.c_str(), pub::StateGraph::TYPE_LEADER);
 		personality.state_id = true;
 		personality.contentCallback = 0;

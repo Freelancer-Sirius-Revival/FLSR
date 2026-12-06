@@ -93,7 +93,6 @@
     <ClCompile Include="missions\actions\ActSpawnShip.cpp">
       <Filter>Missions\Actions</Filter>
     </ClCompile>
-    <ClCompile Include="Pilots.cpp" />
     <ClCompile Include="missions\NpcAppearances.cpp">
       <Filter>Missions</Filter>
     </ClCompile>
@@ -466,7 +465,6 @@
     <ClInclude Include="missions\actions\ActSpawnShip.h">
       <Filter>Missions\Actions</Filter>
     </ClInclude>
-    <ClInclude Include="Pilots.h" />
     <ClInclude Include="missions\NpcAppearances.h">
       <Filter>Missions</Filter>
     </ClInclude>

@@ -1,4 +1,5 @@
 ﻿#include "Main.h"
+#include "ContentAPI.h"
 #include "CargoPods.h"
 #include "Carrier.h"
 #include "Cloak.h"
@@ -130,6 +131,7 @@ EXPORT PLUGIN_INFO *Get_PluginInfo()
     p_PI->bMayPause = false;
     p_PI->bMayUnload = true;
     p_PI->ePluginReturnCode = &returncode;
+    p_PI->lstHooks.push_back(PLUGIN_HOOKINFO((FARPROC *)&Content::ConnectAPIs, PLUGIN_Init, 0));
     p_PI->lstHooks.push_back(PLUGIN_HOOKINFO((FARPROC *)&Timers::Update,PLUGIN_HkIServerImpl_Update, 0));
     
     p_PI->lstHooks.push_back(PLUGIN_HOOKINFO((FARPROC *)&CargoPods::BaseEnter_After, PLUGIN_HkIServerImpl_BaseEnter_AFTER, 0));

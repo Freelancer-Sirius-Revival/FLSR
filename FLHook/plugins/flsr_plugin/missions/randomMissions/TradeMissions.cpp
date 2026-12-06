@@ -1,4 +1,5 @@
 #include <FLHook.h>
+#include "../../ContentAPI.h"
 #include "TradeMissions.h"
 #include "Offers.h"
 #include "Factions.h"
@@ -177,9 +178,6 @@ namespace RandomMissions
 			solar = static_cast<CSolar*>(solar->FindNext());
 		}
 	}
-
-	#define ADDR_CONTENT_GETMISSIONPROPERTIES 0xB87D0
-	typedef bool(__cdecl* _GetMissionProperties)(uint shipId, st6::vector<uint>& missionProps);
 
 	static bool CanDock(const st6::vector<Archetype::EqObj::DockHardpointInfo>& dockInfos, const std::unordered_set<uint>& missionProperties)
 	{
@@ -373,9 +371,8 @@ namespace RandomMissions
 		if (!clientRep)
 			return result;
 
-		const _GetMissionProperties GetMissionProperties = (_GetMissionProperties)CONTENT_ADDR(ADDR_CONTENT_GETMISSIONPROPERTIES);
 		st6::vector<uint> missionPropsResult;
-		if (!GetMissionProperties(shipArchetypeId, missionPropsResult) || missionPropsResult.empty())
+		if (!Content::GetMissionProperties(shipArchetypeId, missionPropsResult) || missionPropsResult.empty())
 			return result;
 		const std::unordered_set<uint> missionProps(missionPropsResult.begin(), missionPropsResult.end());
 

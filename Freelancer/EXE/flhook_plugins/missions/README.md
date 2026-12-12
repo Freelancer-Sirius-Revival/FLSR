@@ -183,7 +183,7 @@ This is the definition for a single NPC for the mission. Multiple `MsnNpc` can b
 - `faction` The faction the NPC is affiliated with.
     1. `STRING` The faction nickname used.
 
-- `[voice]` Required to allow comms sent from this base. Takes a random one by the NPC faction if empty.
+- `[voice]` Required to allow comms sent from this NPC. Takes a random one by the NPC faction if empty.
     1. `STRING` The voice nickname used.
 
 - `[space_costume]` Required to make a comms window visible to the player on interaction. Takes a random one by the NPC faction if empty.

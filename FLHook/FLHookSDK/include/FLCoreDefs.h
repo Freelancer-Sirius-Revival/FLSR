@@ -29,7 +29,7 @@
 template <int size> struct TString
 {
 	int len;
-	char data[size + 1];
+	char data[size];
 
 	TString() :len(0) { data[0] = 0; }
 };

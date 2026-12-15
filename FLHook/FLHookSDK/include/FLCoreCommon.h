@@ -4030,12 +4030,12 @@ struct IMPORT CommReferrable
 	CommReferrable(struct CommReferrable const&);
 	CommReferrable(void);
 	struct CommReferrable& operator=(struct CommReferrable const&);
-	virtual struct TString<64> const& GetMsgIdPrefix(void)const;
+	virtual TString<64> const& GetMsgIdPrefix(void)const;
 	virtual bool HasVoiceInfo(void)const;
 	virtual bool read_comm_ini_data(class INI_Reader&);
 
 public:
-	unsigned char data[OBJECT_DATA_SIZE];
+	TString<64> msgIdPrefix;
 };
 
 class IMPORT CostumeDescriptions
@@ -4623,7 +4623,11 @@ namespace pub
 		enum ScanResponse;
 		enum OP_RTYPE;
 		enum DirectivePriority;
-		struct DirectiveCallback;
+
+		struct IMPORT DirectiveCallback
+		{
+			virtual void OnDirectiveComplete(int ResultWord11c, int ResultWord118);
+		};
 
 		enum OpType
 		{
@@ -4676,9 +4680,6 @@ namespace pub
 			virtual void scan_state_change(bool);
 			virtual void ship_in_sights_event(unsigned int);
 			virtual void tether_object_event(unsigned int, unsigned int, enum TetherStatusType, class Vector const&);
-
-		public:
-			unsigned char data[OBJECT_DATA_SIZE];
 		};
 
 		class IMPORT DirectiveCancelOp : public pub::AI::BaseOp

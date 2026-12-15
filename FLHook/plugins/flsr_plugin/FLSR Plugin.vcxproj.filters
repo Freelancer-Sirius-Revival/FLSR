@@ -374,6 +374,7 @@
       <Filter>Bugfixes</Filter>
     </ClCompile>
     <ClCompile Include="ContentAPI.cpp" />
+    <ClCompile Include="Controller.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Main.h" />
@@ -770,6 +771,7 @@
       <Filter>Bugfixes</Filter>
     </ClInclude>
     <ClInclude Include="ContentAPI.h" />
+    <ClInclude Include="Controller.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="curl\Makefile.am" />

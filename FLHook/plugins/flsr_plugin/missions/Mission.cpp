@@ -14,6 +14,13 @@ namespace Missions
 {
 	std::unordered_map<uint, Mission> missions;
 
+	IDLL* MissionControllerFactory(const uint controllerId, const void* data)
+	{
+		auto mission = (Mission*)data;
+		mission->controllerId = controllerId;
+		return mission;
+	}
+
 	static void ClearMusic(const uint clientId)
 	{
 		pub::Audio::Tryptich music;
@@ -28,6 +35,7 @@ namespace Missions
 
 	Mission::Mission(const std::string name, const uint id, const bool initiallyActive, const bool manuallyCrafted) :
 		name(name),
+		controllerId(0),
 		id(id),
 		initiallyActive(initiallyActive),
 		manuallyCrafted(manuallyCrafted),
@@ -35,13 +43,24 @@ namespace Missions
 		offerId(0),
 		missionResult(MissionResult::Success),
 		reofferRemainingTime(0.0f)
-	{}
+	{
+		const std::string factoryName = "MSN:" + name;
+		RegisterFLSRControllerFactory(factoryName, &MissionControllerFactory);
+		// This assigns the controller ID
+		pub::Controller::Create("../../EXE/flhook_plugins/flsr.dll", factoryName.c_str(), (pub::Controller::CreateParms*)this, pub::Controller::PRIORITY::NORMAL);
+	}
 
 	Mission::~Mission()
 	{
 		// Destroy all triggers first. This is to unregister all conditions before destroying any left-overs of this mission.
 		triggers.clear();
 		End();
+		pub::Controller::Destroy(controllerId);
+	}
+
+	void Mission::HandleMessage(const pub::Controller::EMessage message, void* const data)
+	{
+
 	}
 
 	void Mission::End()

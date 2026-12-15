@@ -1,4 +1,5 @@
 #pragma once
+#include "../Controller.h"
 #include "Trigger.h"
 #include "MissionObject.h"
 #include "MissionOffer.h"
@@ -12,7 +13,7 @@
 
 namespace Missions
 {
-	class Mission
+	class Mission : public IDLL
 	{
 	public:
 		enum class MissionState
@@ -33,6 +34,7 @@ namespace Missions
 
 		MissionOffer offer;
 		uint offerId;
+		uint controllerId;
 
 		std::unordered_map<uint, Trigger> triggers;
 		std::unordered_map<uint, MsnSolar> msnSolars;
@@ -71,6 +73,7 @@ namespace Missions
 
 		void EvaluateCountConditions(const uint label) const;
 		void DeleteTriggerBranch(const MissionObject& activator);
+		void HandleMessage(const pub::Controller::EMessage message, void* const data);
 
 	public:
 		Mission(const std::string name, const uint id, const bool initiallyActive = false, const bool manuallyCrafted = false);

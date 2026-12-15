@@ -29,6 +29,9 @@ namespace Missions
 		const auto& msnNpc = msnNpcEntry->second;
 
 		ShipSpawning::NpcCreationParams params;
+		params.controllerId = mission.controllerId;
+		params.missionId = mission.id;
+		params.msnNpcId = msnNpcId;
 		params.archetypeId = npcShipArch.archetypeId;
 		params.loadoutId = npcShipArch.loadoutId;
 		params.position = positionOverride != nullptr ? *positionOverride : msnNpc.position;

@@ -5,6 +5,9 @@ namespace ShipSpawning
 {
 	struct NpcCreationParams
 	{
+		uint controllerId = 0;
+		uint missionId = 0;
+		uint msnNpcId = 0;
 		uint archetypeId;
 		uint loadoutId;
 		Vector position;
@@ -29,7 +32,4 @@ namespace ShipSpawning
 	void SetLifeTime(const uint shipId, const float lifeTime);
 	float GetLifeTime(const uint shipId);
 	uint CreateNPC(const NpcCreationParams& params);
-
-	void __stdcall PlayerLaunch_AFTER(unsigned int shipId, unsigned int clientId);
-	void __stdcall SystemSwitchOutComplete_AFTER(unsigned int shipId, unsigned int clientId);
 }

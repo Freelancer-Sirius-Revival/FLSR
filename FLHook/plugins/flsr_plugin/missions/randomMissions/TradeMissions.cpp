@@ -26,6 +26,7 @@
 #include "../actions/ActRemoveCargo.h"
 #include "../actions/ActSetNNObj.h"
 #include "../actions/ActTerminateMsn.h"
+#include "../../ContentAPI.h"
 #include "../../Plugin.h"
 #include <random>
 
@@ -178,9 +179,6 @@ namespace RandomMissions
 		uint offerFactionId;
 	};
 
-	#define ADDR_CONTENT_GETMISSIONPROPERTIES 0xB87D0
-	typedef bool(__cdecl* _GetMissionProperties)(uint shipId, st6::vector<uint>& missionProps);
-
 	static bool CanDock(const st6::vector<Archetype::EqObj::DockHardpointInfo>& dockInfos, const std::unordered_set<uint>& missionProperties)
 	{
 		for (const auto& dockInfo : dockInfos)
@@ -243,9 +241,8 @@ namespace RandomMissions
 		if (!startSystemId)
 			return result;
 
-		_GetMissionProperties GetMissionProperties = (_GetMissionProperties)CONTENT_ADDR(ADDR_CONTENT_GETMISSIONPROPERTIES);
 		st6::vector<uint> missionPropsResult;
-		if (!GetMissionProperties(shipArchetypeId, missionPropsResult) || missionPropsResult.empty())
+		if (!Content::GetMissionProperties(shipArchetypeId, missionPropsResult) || missionPropsResult.empty())
 			return result;
 		const std::unordered_set<uint> missionProps(missionPropsResult.begin(), missionPropsResult.end());
 

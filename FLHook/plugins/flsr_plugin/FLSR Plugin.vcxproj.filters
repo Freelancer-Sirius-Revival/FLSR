@@ -378,6 +378,7 @@
     <ClCompile Include="bugfixes\ShieldSync.cpp">
       <Filter>Bugfixes</Filter>
     </ClCompile>
+    <ClCompile Include="ContentAPI.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Main.h" />
@@ -778,6 +779,7 @@
     <ClInclude Include="bugfixes\ShieldSync.h">
       <Filter>Bugfixes</Filter>
     </ClInclude>
+    <ClInclude Include="ContentAPI.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="curl\Makefile.am" />

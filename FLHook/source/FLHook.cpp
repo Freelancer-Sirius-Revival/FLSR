@@ -373,6 +373,8 @@ bool FLHookInit() {
             }
         }
 
+        CALL_PLUGINS_NORET(PLUGIN_Init, , (), ());
+
     } catch (char *szError) {
         if (bInitHookExports)
             UnloadHookExports();

@@ -238,6 +238,7 @@ enum PLUGIN_CALLBACKS
 	PLUGIN_ExecuteCommandString_Callback,
 	PLUGIN_ProcessEvent_BEFORE,
 	PLUGIN_LoadSettings,
+	PLUGIN_Init,
 	PLUGIN_Plugin_Communication,
 	PLUGIN_CALLBACKS_AMOUNT,
 };

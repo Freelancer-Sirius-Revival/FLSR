@@ -1,0 +1,4 @@
+File: EXE\dalib.dll
+
+# Fixes Freelancer crashing if DirectPlay failed to initialize. - BC46
+00153C:	EB 0D	[ 53 68 ]

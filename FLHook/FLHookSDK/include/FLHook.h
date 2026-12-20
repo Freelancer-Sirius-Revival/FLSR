@@ -397,6 +397,7 @@ struct DATA_MARKETITEM
 struct BASE_INFO
 {
 	uint	iBaseID;
+	uint    iBaseIDS;
 	std::string	scBasename;
 	uint	iObjectID;
 	bool	bDestroyed;

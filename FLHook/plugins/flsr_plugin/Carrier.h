@@ -10,6 +10,7 @@ namespace Carrier
     void __stdcall PlayerLaunch_After(unsigned int shipId, unsigned int clientId);
     void __stdcall BaseEnter_After(unsigned int baseId, unsigned int clientId);
     void __stdcall ReqShipArch_After(unsigned int archetypeId, unsigned int clientId);
+    void __stdcall ShipDestroyed(IObjRW* killedObj, bool killed, uint killerObjId);
     void __stdcall CreateNewCharacter_After(SCreateCharacterInfo const& info, unsigned int clientId);
     void __stdcall DestroyCharacter_After(CHARACTER_ID const& characterId, unsigned int clientId);
     HK_ERROR HkRename(const std::wstring& charname, const std::wstring& newCharname, bool onlyDelete);

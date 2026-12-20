@@ -15,16 +15,16 @@
     Player is completely uncloaked
     Carrier is completely uncloaked
 
-* Players cannot undock from Carrier when:
+* Players cannot launch from Carrier when:
     Carrier is cloaked
     Carrier is in Tradelane
     Carrier is docking with jump object/in jump tunnel
 
-* Players will always undock to:
-    Carrier's current position in space when it is in space
-    Carrier's base when it is docked/dead
-    Last dock-in position of the player/carrier's last docked base (whichever happened  most recent) if carrier is not logged in/sold ship
-    Player's/carrier last regular base if carrier (whichever happened  most recent) was left while being unrelated to any carrier (Fallback)
+* Players will always launch to:
+    Carrier's position in space
+    Carrier's spawn base when it is docked, or dead, or dead and in char menu
+    Last dock-in position/last Carrier's base when Carrier does not exist (offline/sold/char-menu)
+    Last non-carrier base of Player or Carrier after repeated respawn to non-existing carrier.
 
 * Save last dock state with carriers
 
@@ -78,7 +78,7 @@ namespace Carrier
 
     struct UndockPath
     {
-        std::vector<uint> remainingJumpPath;
+        std::vector<uint> remainingJumpObjIds;
         Location lastDockLocation;
     };
     std::unordered_map<uint, UndockPath> undockPathByClientId;
@@ -90,11 +90,23 @@ namespace Carrier
     uint dockSystemId = 0;
     float dockRadius = 100.0f;
 
-    std::set<uint> carrierClientIdInJump;
+    std::unordered_map<uint, uint> carrierClientIdInJumpWithDestination;
 
     static std::string GetCarrierMapFilePath()
     {
         return scAcctPath + "\\carriers.ini";
+    }
+
+    static uint FindClientIdByCharFileName(const std::string& characterFileName)
+    {
+        PlayerData* playerData = nullptr;
+        while (playerData = Players.traverse_active(playerData))
+        {
+            std::wstring otherCharacterFileName;
+            if (HkGetCharFileName(ARG_CLIENTID(playerData->iOnlineID), otherCharacterFileName) == HKE_OK && wstos(otherCharacterFileName).compare(characterFileName) == 0)
+                return playerData->iOnlineID;
+        }
+        return -1;
     }
 
     static std::string GetCharacterFileName(const uint clientId)
@@ -128,31 +140,37 @@ namespace Carrier
     static void UnassignCharacterFromCarrier(const std::string& characterFileName)
     {
         const uint characterFileNameId = CreateID(characterFileName.c_str());
-        if (carrierAssignmentByCharacterFileNameId.contains(characterFileNameId))
-        {
-            carrierAssignmentByCharacterFileNameId.at(characterFileNameId).assigned = false;
-            IniWrite(GetCarrierMapFilePath(), characterFileName, "assignment", carrierAssignmentByCharacterFileNameId.at(characterFileNameId).carrierFileName + ", false");
-        }
+        if (!carrierAssignmentByCharacterFileNameId.contains(characterFileNameId))
+            return;
+        carrierAssignmentByCharacterFileNameId.at(characterFileNameId).assigned = false;
+        IniWrite(GetCarrierMapFilePath(), characterFileName, "assignment", carrierAssignmentByCharacterFileNameId.at(characterFileNameId).carrierFileName + ", false");
     }
 
     static void DeleteCharacterCarrierDockLocation(const std::string& characterFileName)
     {
-        dockLocationByCharacterFileNameIds.erase(CreateID(characterFileName.c_str()));
+        const uint characterFileNameId = CreateID(characterFileName.c_str());
+        if (!dockLocationByCharacterFileNameIds.contains(characterFileNameId))
+            return;
+        dockLocationByCharacterFileNameIds.erase(characterFileNameId);
         IniDelete(GetCarrierMapFilePath(), characterFileName, "carrier_dock_location");
     }
 
     static void RemoveCharacterFromCarrier(const std::string characterFileName)
     {
+        const uint characterFileNameId = CreateID(characterFileName.c_str());
+        if (!carrierAssignmentByCharacterFileNameId.contains(characterFileNameId))
+            return;
         const std::string& carrierFilePath = GetCarrierMapFilePath();
-        carrierAssignmentByCharacterFileNameId.erase(CreateID(characterFileName.c_str()));
+        carrierAssignmentByCharacterFileNameId.erase(characterFileNameId);
         IniDelete(carrierFilePath, characterFileName, "assignment");
         IniDelete(carrierFilePath, characterFileName, "dock_state");
         IniDelete(carrierFilePath, characterFileName, "carrier_shiparchetype");
     }
 
-    static bool IsLinkedToCarrier(const uint characterFileNameId)
+    static std::string GetAssignedCarrierFileName(const uint characterFileNameId)
     {
-        return carrierAssignmentByCharacterFileNameId.contains(characterFileNameId) && !carrierAssignmentByCharacterFileNameId.at(characterFileNameId).carrierFileName.empty();
+        const auto& entry = carrierAssignmentByCharacterFileNameId.find(characterFileNameId);
+        return entry != carrierAssignmentByCharacterFileNameId.end() ? carrierAssignmentByCharacterFileNameId.at(characterFileNameId).carrierFileName : "";
     }
 
     static bool IsCarrierBase(const uint baseId)
@@ -378,6 +396,8 @@ namespace Carrier
 
         ConPrint(L"Initializing Carrier... ");
 
+        HkLoadStringDLLs();
+
         LoadSettings();
 
         std::vector<CSolar*> jumpObjects;
@@ -435,54 +455,48 @@ namespace Carrier
 
     static bool IsCarrier(const uint clientId)
     {
-        if (!HkIsValidClientID(clientId))
-            return false;
-
         uint shiparchId;
         pub::Player::GetShipID(clientId, shiparchId);
-        if (!shiparchId)
-            return false;
-
         const auto& entry = carrierDefinitionByShipArchetypeId.find(shiparchId);
         return entry != carrierDefinitionByShipArchetypeId.end() && entry->second.slots > 0;
     }
 
-    static void TryDock(const uint clientId)
+    static bool TryDock(const uint clientId)
     {
         const std::string& clientFileName = GetCharacterFileName(clientId);
         if (clientFileName.empty())
-            return;
+            return false;
 
         uint systemId;
         pub::Player::GetSystem(clientId, systemId);
         if (!systemId)
-            return;
+            return false;
 
         uint shipId;
         pub::Player::GetShip(clientId, shipId);
         if (!shipId)
-            return;
+            return false;
 
         uint targetId;
         pub::SpaceObj::GetTarget(shipId, targetId);
         if (!targetId)
-            return;
+            return false;
 
-        uint targetClientId = HkGetClientIDByShip(targetId);
+        const uint targetClientId = HkGetClientIDByShip(targetId);
         if (!targetClientId)
-            return;
+            return false;
+
+        if (!IsCarrier(targetClientId))
+            return false;
 
         uint targetShiparchId;
         pub::Player::GetShipID(targetClientId, targetShiparchId);
         if (!targetShiparchId)
-            return;
+            return false;
 
         const std::string& targetFileName = GetCharacterFileName(targetClientId);
         if (targetFileName.empty())
-            return;
-
-        if (!IsCarrier(targetClientId))
-            return;
+            return false;
 
         uint clientShiparchId;
         pub::Player::GetShipID(clientId, clientShiparchId);
@@ -490,28 +504,28 @@ namespace Carrier
         {
             PrintUserCmdText(clientId, L"Your ship is too big for carriers!");
             pub::Player::SendNNMessage(clientId, CreateID("cannot_dock"));
-            return;
+            return false;
         }
 
         if (Cloak::GetClientCloakState(clientId) != Cloak::CloakState::Uncloaked)
         {
             PrintUserCmdText(clientId, L"Docking with activated cloak not possible!");
             pub::Player::SendNNMessage(clientId, CreateID("cannot_dock"));
-            return;
+            return false;
         }
 
         if (!AreInSameGroup(clientId, targetClientId))
         {
-            PrintUserCmdText(clientId, L"The carrier must be in the same group as yours!");
+            PrintUserCmdText(clientId, L"The carrier must be in the same group with you!");
             pub::Player::SendNNMessage(clientId, CreateID("dock_disallowed"));
-            return;
+            return false;
         }
 
         if (Cloak::GetClientCloakState(targetClientId) != Cloak::CloakState::Uncloaked)
         {
             PrintUserCmdText(clientId, L"The carrier must be fully uncloaked to dock!");
             pub::Player::SendNNMessage(clientId, CreateID("cannot_dock"));
-            return;
+            return false;
         }
 
         //const uint targetFileNameId = CreateID(targetFileName.c_str());
@@ -528,7 +542,7 @@ namespace Carrier
         //{
         //    PrintUserCmdText(clientId, L"The carrier is already full!");
         //    pub::Player::SendNNMessage(clientId, CreateID("cannot_dock"));
-        //    return;
+        //    return false;
         //}
 
         Vector shipVector;
@@ -544,73 +558,123 @@ namespace Carrier
         {
             PrintUserCmdText(clientId, L"Too far away from carrier's dock!");
             pub::Player::SendNNMessage(clientId, CreateID("nnv_dock_too_far"));
-            return;
+            return false;
         }
 
         if (HkBeam(ARG_CLIENTID(clientId), carrierDefinition.baseNickname) == HKE_OK)
         {
             AssignCharacterToCarrier(clientFileName, targetFileName, carrierDefinition.shipArchetypeId);
             SaveCharacterCarrierDockLocation(clientFileName, systemId, shipVector, shipRotation);
+            return true;
         }
+        return false;
     }
 
     static uint FindCarrierClientIdBySlottedClientId(const uint slottedClientId)
     {
-        const std::string& fileName = GetCharacterFileName(slottedClientId);
-        if (fileName.empty())
-            return 0;
-        const uint fileNameId = CreateID(fileName.c_str());
-        if (!IsLinkedToCarrier(fileNameId))
+        const auto& slottedClientCharacterFileName = GetCharacterFileName(slottedClientId);
+        if (slottedClientCharacterFileName.empty())
             return 0;
 
-        PlayerData* playerData = 0;
-        while (playerData = Players.traverse_active(playerData))
-        {
-            const uint clientId = HkGetClientIdFromPD(playerData);
-            if (strcmp(carrierAssignmentByCharacterFileNameId.at(fileNameId).carrierFileName.c_str(), GetCharacterFileName(clientId).c_str()) == 0)
-                return clientId;
-        }
-        return 0;
+        const auto& carrierFileName = GetAssignedCarrierFileName(CreateID(slottedClientCharacterFileName.c_str()));
+        if (carrierFileName.empty())
+            return 0;
+
+        return FindClientIdByCharFileName(carrierFileName);
     }
 
-    static bool IsCarrierBusy(const uint clientId, const uint carrierId)
+    enum class CarrierStatus
     {
-        if (!HkIsValidClientID(carrierId))
-            return true;
+        InSpace,
+        OnBase,
+        InTradeLane,
+        Jumping,
+        Cloaked,
+        Dead,
+        NotACarrier,
+        CharacterMenu,
+        Offline,
+        Unassigned
+    };
 
-        if (HkIsInCharSelectMenu(carrierId))
-            return true;
+    struct CarrierStatusResult
+    {
+        CarrierStatus status;
+        uint launchDestination;
+        CarrierStatusResult(const CarrierStatus& status, const uint launchDestinationd) :
+            status(status),
+            launchDestination(launchDestination)
+        {}
+    };
 
-        uint carrierShipId;
-        pub::Player::GetShip(carrierId, carrierShipId);
-        if (carrierShipId)
+    static CarrierStatusResult GetCarrierStatus(const std::string& carrierFileName)
+    {
+        if (carrierFileName.empty())
+            return CarrierStatusResult(CarrierStatus::Unassigned, 0);
+
+        const uint clientId = FindClientIdByCharFileName(carrierFileName);
+        if (!HkIsValidClientID(clientId))
+            return CarrierStatusResult(CarrierStatus::Offline, 0);
+
+        if (!IsCarrier(clientId))
+            return CarrierStatusResult(CarrierStatus::NotACarrier, 0);
+
+        uint baseId = 0;
+        pub::Player::GetBase(clientId, baseId);
+        if (baseId)
+            return CarrierStatusResult(CarrierStatus::OnBase, baseId);
+
+        uint shipId, systemId = 0;
+        pub::Player::GetShip(clientId, shipId);
+        pub::Player::GetSystem(clientId, systemId);
+        if (!shipId)
+            return CarrierStatusResult(!systemId ? CarrierStatus::CharacterMenu : CarrierStatus::Dead, 0);
+
+        if (carrierClientIdInJumpWithDestination.contains(clientId))
+            return CarrierStatusResult(CarrierStatus::Jumping, carrierClientIdInJumpWithDestination.at(clientId));
+
+        IObjRW* inspect;
+        StarSystem* starSystem;
+        if (GetShipInspect(shipId, inspect, starSystem) && dynamic_cast<CShip*>(inspect->cobj)->is_using_tradelane())
+            return CarrierStatusResult(CarrierStatus::InTradeLane, systemId);
+
+        if (Cloak::GetClientCloakState(clientId) != Cloak::CloakState::Uncloaked)
+            return CarrierStatusResult(CarrierStatus::Cloaked, systemId);
+
+        return CarrierStatusResult(CarrierStatus::InSpace, systemId);
+    }
+
+    static bool TrySkipTravelToCarrier(const uint clientId)
+    {
+        const uint clientFileNameId = CreateID(GetCharacterFileName(clientId).c_str());
+        const auto& carrierFileName = GetAssignedCarrierFileName(clientFileNameId);
+        const auto& carrierStatus = GetCarrierStatus(carrierFileName);
+        switch (carrierStatus.status)
         {
-            if (Cloak::GetClientCloakState(carrierId) != Cloak::CloakState::Uncloaked)
+            case CarrierStatus::OnBase:
             {
-                PrintUserCmdText(clientId, L"Carrier is cloaked. Cannot undock.");
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("launch_to_space"));
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("cancelled"));
-                return true;
+                return HkBeam(ARG_CLIENTID(clientId), HkGetBaseNickByID(carrierStatus.launchDestination)) == HKE_OK;
             }
 
-            if (carrierClientIdInJump.contains(carrierId))
+            case CarrierStatus::InTradeLane:
+            case CarrierStatus::Jumping:
+            case CarrierStatus::Cloaked:
             {
-                PrintUserCmdText(clientId, L"Carrier is jumping. Cannot undock.");
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("launch_to_space"));
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("cancelled"));
-                return true;
+                PrintUserCmdText(clientId, L"Launching from the carrier is temporarily disabled.");
+                pub::Player::SendNNMessage(clientId, CreateID("launch_to_space"));
+                pub::Player::SendNNMessage(clientId, CreateID("cancelled"));
+                // Beam back to where the player came from.
+                const uint shiparchId = carrierAssignmentByCharacterFileNameId.at(clientFileNameId).carrierShiparchId;
+                const auto& carrierDefinitionEntry = carrierDefinitionByShipArchetypeId.find(shiparchId);
+                return carrierDefinitionEntry != carrierDefinitionByShipArchetypeId.end() && HkBeam(ARG_CLIENTID(clientId), carrierDefinitionEntry->second.baseNickname) == HKE_OK;
             }
 
-            const CShip* carrierShip = (CShip*)CObject::Find(carrierShipId, CObject::CSHIP_OBJECT);
-            if (carrierShip && carrierShip->is_using_tradelane())
+            case CarrierStatus::Dead:
             {
-                PrintUserCmdText(clientId, L"Carrier is in Trade Lane. Cannot undock.");
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("launch_to_space"));
-                pub::Player::SendNNMessage(clientId, pub::GetNicknameId("cancelled"));
-                return true;
+                const auto& laseBaseEntry = lastRegularBaseNameByCharacterFileNameId.find(CreateID(carrierFileName.c_str()));
+                return laseBaseEntry != lastRegularBaseNameByCharacterFileNameId.end() && HkBeam(ARG_CLIENTID(clientId), laseBaseEntry->second) == HKE_OK;
             }
         }
-
         return false;
     }
 
@@ -624,19 +688,19 @@ namespace Carrier
 
     static JumpState TryJumpToNextSystem(const uint clientId)
     {
-        const auto& foundEntry = undockPathByClientId.find(clientId);
-        if (foundEntry == undockPathByClientId.end())
+        const auto& undockPathEntry = undockPathByClientId.find(clientId);
+        if (undockPathEntry == undockPathByClientId.end())
             return JumpState::NoJumpPath;
 
-        if (foundEntry->second.remainingJumpPath.empty())
+        if (undockPathEntry->second.remainingJumpObjIds.empty())
             return JumpState::DestinationReached;
 
         uint shipId;
         pub::Player::GetShip(clientId, shipId);
         if (shipId)
         {
-            pub::SpaceObj::InstantDock(shipId, foundEntry->second.remainingJumpPath.back(), 1);
-            foundEntry->second.remainingJumpPath.pop_back();
+            pub::SpaceObj::InstantDock(shipId, undockPathEntry->second.remainingJumpObjIds.back(), 1);
+            undockPathEntry->second.remainingJumpObjIds.pop_back();
             return JumpState::Jumping;
         }
         return JumpState::Error;
@@ -647,9 +711,9 @@ namespace Carrier
         const std::string& clientFileName = GetCharacterFileName(clientId);
         if (clientFileName.empty())
             return;
-        const uint clientFileNameId = CreateID(clientFileName.c_str());
 
-        if (undockPathByClientId.contains(clientId) && undockPathByClientId.at(clientId).lastDockLocation.systemId)
+        const auto& undockPathEntry = undockPathByClientId.find(clientId);
+        if (undockPathEntry != undockPathByClientId.end() && undockPathEntry->second.lastDockLocation.systemId)
         {
             // Try to jump to the carrier.
             switch (TryJumpToNextSystem(clientId))
@@ -657,7 +721,7 @@ namespace Carrier
                 // The player reached the destination system and should now be moved to the last docking location.
                 case JumpState::DestinationReached:
                 {
-                    const Location& location = undockPathByClientId.at(clientId).lastDockLocation;
+                    const auto& location = undockPathByClientId.at(clientId).lastDockLocation;
                     HkRelocateClient(clientId, location.position, location.orientation);
                     undockPathByClientId.erase(clientId);
                     RemoveCharacterFromCarrier(clientFileName);
@@ -669,43 +733,11 @@ namespace Carrier
                 case JumpState::Jumping:
                     return;
             }
-
             return;
         }
 
-        if (!IsLinkedToCarrier(clientFileNameId))
+        if (TrySkipTravelToCarrier(clientId))
             return;
-
-        const uint carrierId = FindCarrierClientIdBySlottedClientId(clientId);
-        // Check if the carrier is currently busy.
-        if (IsCarrierBusy(clientId, carrierId) || !undockPathByClientId.contains(clientId))
-        {
-            // Beam back to where the player came from.
-            const uint shiparchId = carrierAssignmentByCharacterFileNameId.at(clientFileNameId).carrierShiparchId;
-            if (carrierDefinitionByShipArchetypeId.contains(shiparchId))
-                HkBeam(ARG_CLIENTID(clientId), carrierDefinitionByShipArchetypeId.at(shiparchId).baseNickname);
-            return;
-        }
-
-        // Check if the carrier is currently docked.
-        uint carrierShipId;
-        pub::Player::GetShip(carrierId, carrierShipId);
-        if (!carrierShipId)
-        {
-            std::wstring baseName;
-            // Beam the player to the same base the carrier currently is docked on.
-            uint baseId;
-            pub::Player::GetBase(carrierId, baseId);
-            // baseId can be empty if carrier just died.
-            if (baseId)
-                baseName = HkGetBaseNickByID(baseId);
-            else
-                baseName = lastRegularBaseNameByCharacterFileNameId[CreateID(GetCharacterFileName(carrierId).c_str())];
-
-            if (!baseName.empty())
-                HkBeam(ARG_CLIENTID(clientId), baseName);
-            return;
-        }
 
         // Try to jump to the carrier.
         switch (TryJumpToNextSystem(clientId))
@@ -746,6 +778,246 @@ namespace Carrier
         }
 
         return;
+    }
+
+    static void SendMessageToAllDockedClients(const std::string& carrierFileName, const std::wstring& message)
+    {
+        for (const auto& assignment : carrierAssignmentByCharacterFileNameId)
+        {
+            if (assignment.second.carrierFileName == carrierFileName)
+            {
+                if (const uint otherClientId = FindClientIdByCharFileName(assignment.second.characterFileName); HkIsValidClientID(otherClientId))
+                    PrintUserCmdText(otherClientId, message);
+            }
+        }
+    }
+
+    static void SendCarrierStatusMessage(const std::string& carrierCharacterFileName, const CarrierStatusResult& statusResult)
+    {
+        std::wstring message = L"";
+        switch (statusResult.status)
+        {
+            case CarrierStatus::InSpace:
+            {
+                message = L"The carrier is in " + HkGetWStringFromIDS(Universe::get_system(statusResult.launchDestination)->strid_name) + L". Launch into space allowed.";
+                break;
+            }
+            case CarrierStatus::OnBase:
+            {
+                message = L"The carrier docked to " + HkGetWStringFromIDS(Universe::get_base(statusResult.launchDestination)->iBaseIDS) + L". Launch will disembark you there.";
+                break;
+            }
+            case CarrierStatus::InTradeLane:
+            {
+                message = L"The carrier is inside a Trade Lane in " + HkGetWStringFromIDS(Universe::get_system(statusResult.launchDestination)->strid_name) + L". Launch impossible.";
+                break;
+            }
+            case CarrierStatus::Jumping:
+            {
+                message = L"The carrier is jumping to " + HkGetWStringFromIDS(Universe::get_system(statusResult.launchDestination)->strid_name) + L". Launch impossible.";
+                break;
+            }
+            case CarrierStatus::Cloaked:
+            {
+                message = L"The carrier is cloaked in " + HkGetWStringFromIDS(Universe::get_system(statusResult.launchDestination)->strid_name) + L". Launch impossible.";
+                break;
+            }
+            case CarrierStatus::Dead:
+            case CarrierStatus::NotACarrier:
+            case CarrierStatus::CharacterMenu:
+            case CarrierStatus::Offline:
+            case CarrierStatus::Unassigned:
+            {
+                std::wstring messageBeginning;
+                switch (statusResult.status)
+                {
+                    case CarrierStatus::Dead:          messageBeginning = L"The carrier is destroyed."; break;
+                    case CarrierStatus::NotACarrier:   messageBeginning = L"The carrier switched its ship."; break;
+                    case CarrierStatus::CharacterMenu: messageBeginning = L"The carrier is unavailable."; break;
+                    case CarrierStatus::Offline:       messageBeginning = L"The carrier is offline."; break;
+                    case CarrierStatus::Unassigned:    messageBeginning = L"The carrier is no longer existent."; break;
+                }
+                for (const auto& assignment : carrierAssignmentByCharacterFileNameId)
+                {
+                    if (assignment.second.carrierFileName == carrierCharacterFileName)
+                    {
+                        if (const uint otherClientId = FindClientIdByCharFileName(assignment.second.characterFileName); HkIsValidClientID(otherClientId))
+                        {
+                            std::wstring messageEnd = L"ERROR: No launch destination found!";
+                            const uint otherCharacterFileNameId = CreateID(assignment.second.characterFileName.c_str());
+                            if (const auto& lastLocationEntry = dockLocationByCharacterFileNameIds.find(otherCharacterFileNameId); lastLocationEntry != dockLocationByCharacterFileNameIds.end())
+                            {
+                                messageEnd = L" Launch will disembark you to your last dock-in location into " + HkGetWStringFromIDS(Universe::get_system(lastLocationEntry->second.systemId)->strid_name) + L".";
+                            }
+                            else if (const auto& lastDockEntry = lastRegularBaseNameByCharacterFileNameId.find(otherCharacterFileNameId); lastDockEntry != lastRegularBaseNameByCharacterFileNameId.end())
+                            {
+                                const std::string& baseName = wstos(lastDockEntry->second);
+                                uint baseResourceId = 0;
+                                for (const auto& baseEntry : lstBases)
+                                {
+                                    if (baseEntry.scBasename == baseName)
+                                    {
+                                        baseResourceId = baseEntry.iBaseIDS;
+                                        break;
+                                    }
+                                }
+                                if (baseResourceId)
+                                    messageEnd = L" Launch will disembark you on " + HkGetWStringFromIDS(baseResourceId) + L".";
+                            }
+                            PrintUserCmdText(otherClientId, messageBeginning + messageEnd);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        if (!message.empty())
+            SendMessageToAllDockedClients(carrierCharacterFileName, message);
+    }
+
+    int __cdecl Dock_Call(unsigned int const& shipId, unsigned int const& dockTargetId, int dockPortIndex, enum DOCK_HOST_RESPONSE response)
+    {
+        if (const uint clientId = HkGetClientIDByShip(shipId); clientId && IsCarrier(clientId))
+        {
+            const auto& jumpDestination = carrierClientIdInJumpWithDestination.find(clientId);
+            const uint oldDestinationSystemId = jumpDestination != carrierClientIdInJumpWithDestination.end() ? jumpDestination->second : 0;
+            bool abortedDock = carrierClientIdInJumpWithDestination.erase(clientId) > 0;
+            if (dockPortIndex >= 0)
+            {
+                IObjRW* inspect;
+                StarSystem* system;
+                if (GetShipInspect(dockTargetId, inspect, system) && (inspect->cobj->type & ObjectType::JumpHole || inspect->cobj->type & ObjectType::JumpGate))
+                {
+                    abortedDock = false;
+                    const uint targetSystemId = dynamic_cast<CSolar*>(inspect->cobj)->jumpDestSystem;
+                    carrierClientIdInJumpWithDestination[clientId] = targetSystemId;
+                    if (oldDestinationSystemId != targetSystemId)
+                        SendCarrierStatusMessage(GetCharacterFileName(clientId), CarrierStatusResult(CarrierStatus::Jumping, targetSystemId));
+                }
+            }
+
+            if (abortedDock)
+            {
+                uint systemId;
+                pub::Player::GetSystem(clientId, systemId);
+                SendCarrierStatusMessage(GetCharacterFileName(clientId), CarrierStatusResult(CarrierStatus::InSpace, systemId));
+            }
+        }
+        returncode = DEFAULT_RETURNCODE;
+        return 0;
+    }
+
+    void __stdcall BaseEnter_After(unsigned int baseId, unsigned int clientId)
+    {
+        carrierClientIdInJumpWithDestination.erase(clientId);
+        undockPathByClientId.erase(clientId);
+
+        const std::string& characterFileName = GetCharacterFileName(clientId);
+        if (characterFileName.empty())
+        {
+            returncode = DEFAULT_RETURNCODE;
+            return;
+        }
+
+        if (IsCarrierBase(baseId))
+        {
+            SaveCharacterDockState(characterFileName, DockState::Docked);
+        }
+        else
+        {
+            SaveCharacterLastRegularBase(characterFileName, baseId);
+            // Unassign the player from a carrier once docked to another base than the carrier's interior.
+            RemoveCharacterFromCarrier(characterFileName);
+            DeleteCharacterCarrierDockLocation(characterFileName);
+
+            if (IsCarrier(clientId))
+            {
+                // Set the last undock-point for all assigned players to this base instead of space.
+                for (const auto& assignment : carrierAssignmentByCharacterFileNameId)
+                {
+                    if (assignment.second.carrierFileName == characterFileName)
+                    {
+                        SaveCharacterLastRegularBase(assignment.second.characterFileName, baseId);
+                        DeleteCharacterCarrierDockLocation(assignment.second.characterFileName);
+                    }
+                }
+                SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::OnBase, baseId));
+            }
+        }
+        returncode = DEFAULT_RETURNCODE;
+    }
+
+    void __stdcall PlayerLaunch_After(unsigned int shipId, unsigned int clientId)
+    {
+        carrierClientIdInJumpWithDestination.erase(clientId);
+        undockPathByClientId.erase(clientId);
+
+        const std::string& characterFileName = GetCharacterFileName(clientId);
+        if (IsCarrier(clientId))
+        {
+            uint systemId;
+            pub::Player::GetSystem(clientId, systemId);
+            SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::InSpace, systemId));
+        }
+        else
+        {
+            const uint characterFileNameId = CreateID(characterFileName.c_str());
+            const auto& assignmentEntry = carrierAssignmentByCharacterFileNameId.find(characterFileNameId);
+            const bool assigned = assignmentEntry != carrierAssignmentByCharacterFileNameId.end();
+            if (assigned && assignmentEntry->second.dockState == DockState::Docked)
+            {
+                SaveCharacterDockState(characterFileName, DockState::Undocking);
+                const uint carrierClientId = FindClientIdByCharFileName(assignmentEntry->second.carrierFileName);
+                if (carrierClientId && !TrySkipTravelToCarrier(clientId))
+                {
+                    uint targetSystemId;
+                    pub::Player::GetSystem(carrierClientId, targetSystemId);
+                    // If the carrier is not found in any system try to return to the last dock-in position.
+                    if (!targetSystemId)
+                    {
+                        if (const auto& dockLocationEntry = dockLocationByCharacterFileNameIds.find(characterFileNameId); dockLocationEntry != dockLocationByCharacterFileNameIds.end())
+                        {
+                            undockPathByClientId[clientId].lastDockLocation = dockLocationEntry->second;
+                            targetSystemId = undockPathByClientId.at(clientId).lastDockLocation.systemId;
+                            RemoveCharacterFromCarrier(characterFileName);
+                        }
+                    }
+                    // If still no target location was found then directly beam back to the last regular base.
+                    if (!targetSystemId && lastRegularBaseNameByCharacterFileNameId.contains(characterFileNameId))
+                    {
+                        if (const auto& lastRegularDockEntry = lastRegularBaseNameByCharacterFileNameId.find(characterFileNameId); lastRegularDockEntry != lastRegularBaseNameByCharacterFileNameId.end())
+                            HkBeam(ARG_CLIENTID(clientId), lastRegularDockEntry->second);
+                    }
+                }
+            }
+            else if ((assigned && assignmentEntry->second.dockState == DockState::Undocking) || (!assigned && !Players[clientId].exitedBase))
+            {
+                // Throw the player back to the carrier if they didn't make it to their destination point.
+                for (const auto& carrierDefinitionEntry : carrierDefinitionByShipArchetypeId)
+                {
+                    if (carrierDefinitionEntry.second.baseId == Players[clientId].iLastBaseID)
+                    {
+                        if (HkBeam(ARG_CLIENTID(clientId), carrierDefinitionEntry.second.baseNickname) != HKE_OK)
+                        {
+                            if (const auto& lastRegularDockEntry = lastRegularBaseNameByCharacterFileNameId.find(characterFileNameId); lastRegularDockEntry != lastRegularBaseNameByCharacterFileNameId.end())
+                                HkBeam(ARG_CLIENTID(clientId), lastRegularDockEntry->second);
+                        }
+
+                        if (!assigned)
+                        {
+                            if (const auto& lastRegularDockEntry = lastRegularBaseNameByCharacterFileNameId.find(characterFileNameId); lastRegularDockEntry != lastRegularBaseNameByCharacterFileNameId.end())
+                            {
+                                uint baseId;
+                                pub::GetBaseID(baseId, wstos(lastRegularDockEntry->second).c_str());
+                                if (baseId)
+                                    Players[clientId].iLastBaseID = baseId;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        returncode = DEFAULT_RETURNCODE;
     }
 
     void __stdcall LaunchComplete_After(unsigned int objectId, unsigned int shipId)
@@ -812,7 +1084,7 @@ namespace Carrier
         // Check if a path to the target system exists.
         if (shortestJumpObjectPathToTargets.contains(targetSystemId))
         {
-            undockPathByClientId.at(clientId).remainingJumpPath = shortestJumpObjectPathToTargets.at(targetSystemId);
+            undockPathByClientId.at(clientId).remainingJumpObjIds = shortestJumpObjectPathToTargets.at(targetSystemId);
         }
         else
         {
@@ -824,130 +1096,17 @@ namespace Carrier
         returncode = DEFAULT_RETURNCODE;
     }
 
-    int __cdecl Dock_Call(unsigned int const& shipId, unsigned int const& dockTargetId, int dockPortIndex, enum DOCK_HOST_RESPONSE response)
-    {
-        const uint clientId = HkGetClientIDByShip(shipId);
-        if (!clientId)
-        {
-            returncode = DEFAULT_RETURNCODE;
-            return 0;
-        }
-
-        carrierClientIdInJump.erase(clientId);
-
-        // Cancel docking?
-        if (dockPortIndex == -1)
-        {
-            returncode = DEFAULT_RETURNCODE;
-            return 0;
-        }
-
-        uint shiparchId;
-        pub::Player::GetShipID(clientId, shiparchId);
-        if (!shiparchId)
-        {
-            returncode = DEFAULT_RETURNCODE;
-            return 0;
-        }
-
-        if (carrierDefinitionByShipArchetypeId.contains(shiparchId))
-        {
-            uint dockTargetType;
-            pub::SpaceObj::GetType(dockTargetId, dockTargetType);
-            if (dockTargetType == ObjectType::JumpHole || dockTargetType == ObjectType::JumpGate)
-                carrierClientIdInJump.insert(clientId);
-
-            returncode = DEFAULT_RETURNCODE;
-            return 0;
-        }
-
-        returncode = DEFAULT_RETURNCODE;
-        return 0;
-    }
-
     void __stdcall JumpInComplete_After(unsigned int systemId, unsigned int shipId)
     {
-        uint clientId = HkGetClientIDByShip(shipId);
-        if (clientId)
-            carrierClientIdInJump.erase(clientId);
-
-        if (undockPathByClientId.contains(clientId))
+        const uint clientId = HkGetClientIDByShip(shipId);
+        if (IsCarrier(clientId))
+        {
+            carrierClientIdInJumpWithDestination.erase(clientId);
+            SendCarrierStatusMessage(GetCharacterFileName(clientId), CarrierStatusResult(CarrierStatus::InSpace, systemId));
+        }
+        else if (!TrySkipTravelToCarrier(clientId))
             TryReachCarrier(clientId);
 
-        returncode = DEFAULT_RETURNCODE;
-    }
-
-    void __stdcall PlayerLaunch_After(unsigned int shipId, unsigned int clientId)
-    {
-        carrierClientIdInJump.erase(clientId);
-        undockPathByClientId.erase(clientId);
-
-        // Check if the player is related to any carrier.
-        const std::string& characterFileName = GetCharacterFileName(clientId);
-        const uint characterFileNameId = CreateID(characterFileName.c_str());
-        if (IsLinkedToCarrier(characterFileNameId))
-        {
-            const auto& assignment = carrierAssignmentByCharacterFileNameId.at(characterFileNameId);
-            // Do nothing if fully undocked.
-            if (assignment.dockState == DockState::Undocked)
-            {
-                returncode = DEFAULT_RETURNCODE;
-                return;
-            }
-
-            // TODO This will cause the player never be able to leave the base. TryReachCarrier will always teleport back when no undockPath given
-            // Shortcut check if carrier is even reachable. Leads to instant beam back.
-            //uint carrierId = FindCarrierClientIdBySlottedClientId(clientId);
-            //if (carrierId && !IsCarrierReachable(clientId, carrierId))
-            //    SaveCharacterDockState(fileName, DockState::Undocking);
-
-            // When logging into space.
-            if (assignment.dockState == DockState::Undocking)
-                TryReachCarrier(clientId);
-            // When coming just out of a base. LaunchComplete does the rest.
-            else if (assignment.dockState == DockState::Docked)
-                SaveCharacterDockState(characterFileName, DockState::Undocking);
-        }
-        returncode = DEFAULT_RETURNCODE;
-    }
-
-    void __stdcall BaseEnter_After(unsigned int baseId, unsigned int clientId)
-    {
-        undockPathByClientId.erase(clientId);
-
-        const std::string& characterFileName = GetCharacterFileName(clientId);
-        if (characterFileName.empty())
-        {
-            returncode = DEFAULT_RETURNCODE;
-            return;
-        }
-        const uint characterFileNameId = CreateID(characterFileName.c_str());
-
-        if (IsCarrierBase(baseId))
-        {
-            SaveCharacterDockState(characterFileName, DockState::Docked);
-        }
-        else
-        {
-            SaveCharacterLastRegularBase(characterFileName, baseId);
-            // Unassign the player from a carrier once docked to another base than the carrier's interior.
-            if (carrierAssignmentByCharacterFileNameId.contains(characterFileNameId))
-                RemoveCharacterFromCarrier(characterFileName);
-            if (dockLocationByCharacterFileNameIds.contains(characterFileNameId))
-                DeleteCharacterCarrierDockLocation(characterFileName);
-
-            if (IsCarrier(clientId))
-            {
-                for (const auto& assignment : carrierAssignmentByCharacterFileNameId)
-                {
-                    if (assignment.second.carrierFileName == characterFileName)
-                    {
-                        SaveCharacterLastRegularBase(assignment.second.characterFileName, baseId);
-                        DeleteCharacterCarrierDockLocation(assignment.second.characterFileName);
-                    }
-                }
-            }
-        }
         returncode = DEFAULT_RETURNCODE;
     }
 
@@ -964,21 +1123,50 @@ namespace Carrier
             RemoveCharacterFromCarrier(characterFileName);
     }
 
-    static void ClearCarrier(const uint clientId)
-    {
-        const std::string& fileName = GetCharacterFileName(clientId);
-        if (!fileName.empty())
-            ClearCarrier(fileName);
-    }
-
     void __stdcall ReqShipArch_After(unsigned int archetypeId, unsigned int clientId)
     {
-        ClearCarrier(clientId);
+        const auto& characterFileName = GetCharacterFileName(clientId);
+        SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::NotACarrier, 0));
+        ClearCarrier(characterFileName);
+        returncode = DEFAULT_RETURNCODE;
+    }
+
+    void __stdcall ShipDestroyed(IObjRW* killedObj, bool killed, uint killerObjId)
+    {
+        if (killedObj->is_player() && IsCarrier(killedObj->cobj->ownerPlayer))
+        {
+            const auto& characterFileName = GetCharacterFileName(killedObj->cobj->ownerPlayer);
+            if (!characterFileName.empty())
+            {
+                if (killed)
+                {
+                    SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::Dead, 0));
+                    // Set the last undock-point for all assigned players to this base instead of space.
+                    const auto& lastRegularBaseName = lastRegularBaseNameByCharacterFileNameId.at(CreateID(characterFileName.c_str()));
+                    uint baseId = 0;
+                    pub::GetBaseID(baseId, wstos(lastRegularBaseName).c_str());
+                    for (const auto& assignment : carrierAssignmentByCharacterFileNameId)
+                    {
+                        if (assignment.second.carrierFileName == characterFileName)
+                        {
+                            SaveCharacterLastRegularBase(assignment.second.characterFileName, baseId);
+                            DeleteCharacterCarrierDockLocation(assignment.second.characterFileName);
+                        }
+                    }
+                }
+                else
+                {
+                    // TODO: Could also mean OFFLINE
+                    //SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::CharacterMenu, 0));
+                }
+            }
+        }
         returncode = DEFAULT_RETURNCODE;
     }
 
     static void DeleteCharacterFromRecords(const std::string& characterFileName)
     {
+        SendCarrierStatusMessage(characterFileName, CarrierStatusResult(CarrierStatus::Unassigned, 0));
         const uint characterFileNameId = CreateID(characterFileName.c_str());
         carrierAssignmentByCharacterFileNameId.erase(characterFileNameId);
         dockLocationByCharacterFileNameIds.erase(characterFileNameId);

@@ -12,7 +12,7 @@ namespace Missions
 	{
 		MissionObjectType type;
 		unsigned int id;
-		MissionObject(const MissionObjectType type, unsigned int id) :
+		MissionObject(const MissionObjectType type, const unsigned int id) :
 			type(type),
 			id(id)
 		{}

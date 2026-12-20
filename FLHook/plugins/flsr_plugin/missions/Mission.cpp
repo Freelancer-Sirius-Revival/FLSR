@@ -12,7 +12,15 @@
 
 namespace Missions
 {
+	//std::unordered_map<uint, Mission*> missionsByControllerId;
 	std::unordered_map<uint, Mission> missions;
+
+	//struct MissionCreationData
+	//{
+	//	std::string name = "";
+	//	bool initiallyActive = false;
+	//	bool manuallyCrafted = false;
+	//};
 
 	IDLL* MissionControllerFactory(const uint controllerId, const void* data)
 	{
@@ -48,6 +56,7 @@ namespace Missions
 		RegisterFLSRControllerFactory(factoryName, &MissionControllerFactory);
 		// This assigns the controller ID
 		pub::Controller::Create("../../EXE/flhook_plugins/flsr.dll", factoryName.c_str(), (pub::Controller::CreateParms*)this, pub::Controller::PRIORITY::NORMAL);
+		//missionsByControllerId.insert({ controllerId, this });
 	}
 
 	Mission::~Mission()
@@ -56,6 +65,7 @@ namespace Missions
 		triggers.clear();
 		End();
 		pub::Controller::Destroy(controllerId);
+		//missionsByControllerId.erase(controllerId);
 	}
 
 	void Mission::HandleMessage(const pub::Controller::EMessage message, void* const data)

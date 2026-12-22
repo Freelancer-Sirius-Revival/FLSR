@@ -91,7 +91,7 @@ namespace Mark
             markersByCharFileName.erase(markerEntry);
 
         const uint clientId = FindClientIdByCharFileName(charFileName);
-        if (!HkIsValidClientID(clientId))
+        if (!HkIsValidClientID(clientId) || HkIsInCharSelectMenu(clientId))
             return removed;
         uint shipId, systemId;
         pub::Player::GetShip(clientId, shipId);
@@ -124,7 +124,7 @@ namespace Mark
             for (const auto& charFileName : markerEntry->second.charFileNames)
             {
                 const uint targetClientId = FindClientIdByCharFileName(charFileName);
-                if (!HkIsValidClientID(targetClientId))
+                if (!HkIsValidClientID(targetClientId) || HkIsInCharSelectMenu(clientId))
                     continue;
                 uint targetShipId, targetSystemId;
                 pub::Player::GetShip(targetClientId, targetShipId);
@@ -203,7 +203,7 @@ namespace Mark
         for (const auto& charFileEntry : markersByCharFileName)
         {
             const uint clientId = FindClientIdByCharFileName(charFileEntry.first);
-            if (HkIsValidClientID(clientId) && IsMarked(clientId, objectId))
+            if (HkIsValidClientID(clientId) && !HkIsInCharSelectMenu(clientId) && IsMarked(clientId, objectId))
             {
                 uint shipId, systemId;
                 pub::Player::GetShip(clientId, shipId);
